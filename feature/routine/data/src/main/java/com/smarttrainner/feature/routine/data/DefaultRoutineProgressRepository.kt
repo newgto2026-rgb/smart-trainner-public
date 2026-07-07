@@ -378,13 +378,11 @@ class DefaultRoutineProgressRepository @Inject constructor(
             sessionId = sessionId,
             request = localProgress.toSyncRequest()
         ).data
-        if (result.status == RoutineProgressSyncStatus.SERVER_WINS) {
+        val syncedProgress = localProgress.withLocalSourceOfTruthSyncResult(result)
+        if (syncedProgress != localProgress) {
             preferences.setRoutineProgress(
                 sessionId = sessionId,
-                progress = result.progress.toPreference().withLocalRoutineDayDateState(
-                    localProgress = localProgress,
-                    zoneId = clock.zone
-                )
+                progress = syncedProgress
             )
         }
     }
@@ -487,6 +485,15 @@ internal fun RoutineProgressPreference.withLocalRoutineDayDateState(
         )
     } else {
         this
+    }
+
+internal fun RoutineProgressPreference.withLocalSourceOfTruthSyncResult(
+    result: com.smarttrainner.core.network.RoutineProgressSyncDto
+): RoutineProgressPreference =
+    when (result.status) {
+        RoutineProgressSyncStatus.ADOPTED_LOCAL,
+        RoutineProgressSyncStatus.IN_SYNC,
+        RoutineProgressSyncStatus.SERVER_WINS -> this
     }
 
 private data class RoutineCycleCompletionRefreshKey(
