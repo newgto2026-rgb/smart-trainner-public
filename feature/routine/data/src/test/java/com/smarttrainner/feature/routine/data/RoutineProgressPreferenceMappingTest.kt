@@ -2,6 +2,9 @@ package com.smarttrainner.feature.routine.data
 
 import com.google.common.truth.Truth.assertThat
 import com.smarttrainner.core.model.RoutineProgressPreference
+import com.smarttrainner.core.network.RoutineProgressDto
+import com.smarttrainner.core.network.RoutineProgressSyncDto
+import com.smarttrainner.core.network.RoutineProgressSyncStatus
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -119,6 +122,45 @@ class RoutineProgressPreferenceMappingTest {
         assertThat(result.routineDayDates).isEmpty()
     }
 
+    @Test
+    fun withLocalSourceOfTruthSyncResult_adoptsServerWinsAndPreservesLocalDates() {
+        val localProgress = routineProgressPreference(
+            cycleNumber = 1,
+            cycleStartedAt = "2026-06-03T04:02:20.308Z",
+            routineDayDates = mapOf(
+                "routine-day|custom-template|cycle1|day1" to "2026-06-07"
+            )
+        ).copy(
+            dayIndex = 2,
+            lastCompletedDayIndex = 1,
+            lastCompletedAt = "2026-06-08T12:00:00Z",
+            lastCompletedCycleNumber = 1
+        )
+        val serverProgress = routineProgressDto(
+            dayIndex = 1,
+            lastCompletedDayIndex = 0
+        )
+
+        val result = localProgress.withLocalSourceOfTruthSyncResult(
+            RoutineProgressSyncDto(
+                status = RoutineProgressSyncStatus.SERVER_WINS,
+                progress = serverProgress
+            ),
+            ZoneId.of("Asia/Seoul")
+        )
+
+        assertThat(result.dayIndex).isEqualTo(1)
+        assertThat(result.lastCompletedDayIndex).isEqualTo(0)
+        assertThat(result.lastCompletedAt).isEqualTo("2026-06-08T12:00:00Z")
+        assertThat(result.lastCompletedPreviousCycleStartedAt)
+            .isEqualTo("2026-06-03T04:02:20.308Z")
+        assertThat(result.routineDayDates).containsExactly(
+            "routine-day|custom-template|cycle1|day1",
+            "2026-06-07"
+        )
+        assertThat(result.cycleStartedAt).isEqualTo("2026-06-03T04:02:20.308Z")
+    }
+
     private fun routineProgressPreference(
         cycleNumber: Int = 1,
         cycleStartedAt: String?,
@@ -134,5 +176,24 @@ class RoutineProgressPreferenceMappingTest {
         lastCompletedCycleNumber = null,
         lastCompletedPreviousCycleStartedAt = null,
         routineDayDates = routineDayDates
+    )
+
+    private fun routineProgressDto(
+        dayIndex: Int,
+        lastCompletedDayIndex: Int?
+    ): RoutineProgressDto = RoutineProgressDto(
+        sessionId = "local-default",
+        templateId = "custom-template",
+        dayIndex = dayIndex,
+        cycleNumber = 1,
+        startedAt = "2026-06-03T04:02:20.308Z",
+        cycleStartedAt = "2026-06-03T04:02:20.308Z",
+        lastCompletedDayIndex = lastCompletedDayIndex,
+        lastCompletedAt = "2026-06-08T12:00:00Z",
+        lastCompletedCycleNumber = 1,
+        lastCompletedPreviousCycleStartedAt = "2026-06-03T04:02:20.308Z",
+        revision = 2,
+        createdAt = "2026-06-03T04:02:20.308Z",
+        updatedAt = "2026-06-08T12:00:00Z"
     )
 }
