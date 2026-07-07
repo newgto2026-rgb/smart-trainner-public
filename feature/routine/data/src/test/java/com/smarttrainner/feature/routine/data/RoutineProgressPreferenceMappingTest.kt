@@ -123,7 +123,7 @@ class RoutineProgressPreferenceMappingTest {
     }
 
     @Test
-    fun withLocalSourceOfTruthSyncResult_keepsLocalProgressWhenServerWins() {
+    fun withLocalSourceOfTruthSyncResult_adoptsServerWinsAndPreservesLocalDates() {
         val localProgress = routineProgressPreference(
             cycleNumber = 1,
             cycleStartedAt = "2026-06-03T04:02:20.308Z",
@@ -136,7 +136,7 @@ class RoutineProgressPreferenceMappingTest {
             lastCompletedAt = "2026-06-08T12:00:00Z",
             lastCompletedCycleNumber = 1
         )
-        val staleServerProgress = routineProgressDto(
+        val serverProgress = routineProgressDto(
             dayIndex = 1,
             lastCompletedDayIndex = 0
         )
@@ -144,11 +144,21 @@ class RoutineProgressPreferenceMappingTest {
         val result = localProgress.withLocalSourceOfTruthSyncResult(
             RoutineProgressSyncDto(
                 status = RoutineProgressSyncStatus.SERVER_WINS,
-                progress = staleServerProgress
-            )
+                progress = serverProgress
+            ),
+            ZoneId.of("Asia/Seoul")
         )
 
-        assertThat(result).isEqualTo(localProgress)
+        assertThat(result.dayIndex).isEqualTo(1)
+        assertThat(result.lastCompletedDayIndex).isEqualTo(0)
+        assertThat(result.lastCompletedAt).isEqualTo("2026-06-08T12:00:00Z")
+        assertThat(result.lastCompletedPreviousCycleStartedAt)
+            .isEqualTo("2026-06-03T04:02:20.308Z")
+        assertThat(result.routineDayDates).containsExactly(
+            "routine-day|custom-template|cycle1|day1",
+            "2026-06-07"
+        )
+        assertThat(result.cycleStartedAt).isEqualTo("2026-06-03T04:02:20.308Z")
     }
 
     private fun routineProgressPreference(

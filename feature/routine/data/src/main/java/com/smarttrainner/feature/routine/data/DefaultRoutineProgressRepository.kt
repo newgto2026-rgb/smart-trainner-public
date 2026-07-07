@@ -23,6 +23,7 @@ import com.smarttrainner.core.network.RoutineProgressDto
 import com.smarttrainner.core.network.RoutineProgressNetworkApi
 import com.smarttrainner.core.network.RoutineProgressStartRequest
 import com.smarttrainner.core.network.RoutineProgressSwitchTemplateRequest
+import com.smarttrainner.core.network.RoutineProgressSyncDto
 import com.smarttrainner.core.network.RoutineProgressSyncRequest
 import com.smarttrainner.core.network.RoutineProgressSyncStatus
 import com.smarttrainner.feature.routine.domain.RoutineCompletionSnapshot
@@ -378,7 +379,7 @@ class DefaultRoutineProgressRepository @Inject constructor(
             sessionId = sessionId,
             request = localProgress.toSyncRequest()
         ).data
-        val syncedProgress = localProgress.withLocalSourceOfTruthSyncResult(result)
+        val syncedProgress = localProgress.withLocalSourceOfTruthSyncResult(result, clock.zone)
         if (syncedProgress != localProgress) {
             preferences.setRoutineProgress(
                 sessionId = sessionId,
@@ -401,19 +402,6 @@ class DefaultRoutineProgressRepository @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
-
-    private fun RoutineProgressDto.toPreference(): RoutineProgressPreference =
-        RoutineProgressPreference(
-            templateId = templateId,
-            dayIndex = dayIndex,
-            cycleNumber = cycleNumber,
-            startedAt = startedAt,
-            cycleStartedAt = cycleStartedAt,
-            lastCompletedDayIndex = lastCompletedDayIndex,
-            lastCompletedAt = lastCompletedAt,
-            lastCompletedCycleNumber = lastCompletedCycleNumber,
-            lastCompletedPreviousCycleStartedAt = lastCompletedPreviousCycleStartedAt
-        )
 
     private fun RoutineCycleCompletionDto.toModel(): RoutineCycleCompletion? {
         val parsedStartedAt = startedAt.toInstantOrNull() ?: return null
@@ -452,6 +440,19 @@ class DefaultRoutineProgressRepository @Inject constructor(
 
 }
 
+internal fun RoutineProgressDto.toPreference(): RoutineProgressPreference =
+    RoutineProgressPreference(
+        templateId = templateId,
+        dayIndex = dayIndex,
+        cycleNumber = cycleNumber,
+        startedAt = startedAt,
+        cycleStartedAt = cycleStartedAt,
+        lastCompletedDayIndex = lastCompletedDayIndex,
+        lastCompletedAt = lastCompletedAt,
+        lastCompletedCycleNumber = lastCompletedCycleNumber,
+        lastCompletedPreviousCycleStartedAt = lastCompletedPreviousCycleStartedAt
+    )
+
 internal fun RoutineProgressPreference.effectiveCycleStartedAt(zoneId: ZoneId): String? {
     val assignedDayOneStart = routineDayDates[
         routineDayInstanceId(
@@ -488,12 +489,18 @@ internal fun RoutineProgressPreference.withLocalRoutineDayDateState(
     }
 
 internal fun RoutineProgressPreference.withLocalSourceOfTruthSyncResult(
-    result: com.smarttrainner.core.network.RoutineProgressSyncDto
+    result: RoutineProgressSyncDto,
+    zoneId: ZoneId
 ): RoutineProgressPreference =
     when (result.status) {
         RoutineProgressSyncStatus.ADOPTED_LOCAL,
-        RoutineProgressSyncStatus.IN_SYNC,
-        RoutineProgressSyncStatus.SERVER_WINS -> this
+        RoutineProgressSyncStatus.IN_SYNC -> this
+        RoutineProgressSyncStatus.SERVER_WINS -> result.progress
+            .toPreference()
+            .withLocalRoutineDayDateState(
+                localProgress = this,
+                zoneId = zoneId
+            )
     }
 
 private data class RoutineCycleCompletionRefreshKey(
